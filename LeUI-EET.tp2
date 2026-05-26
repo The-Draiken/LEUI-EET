@@ -1,0 +1,30 @@
+BACKUP ~LeUI-EET/backup~
+AUTHOR ~lefreut; EET campaign skin package assembled locally~
+VERSION ~0.1.4~
+ALWAYS
+	INCLUDE ~LeUI-EET/lib/CopyPVRZ.tph~
+END
+
+LANGUAGE
+	~English~ ~en_US~ ~LeUI-EET/lang/en_US/setup.tra~
+
+BEGIN @10000
+	REQUIRE_PREDICATE GAME_IS ~eet~ @90000
+	COPY ~LeUI-EET/copy~ ~override~
+
+BEGIN @10001
+	REQUIRE_PREDICATE GAME_IS ~eet~ @90000
+	COPY ~LeUI-EET/bam~ ~override~
+
+BEGIN @10002
+	REQUIRE_PREDICATE GAME_IS ~eet~ @90000
+	COPY_EXISTING ~M_STYLES.lua~ ~override~
+		REPLACE_TEXTUALLY ~styles\['parchment'\]\['font'\] = 'POSTANTI'~ ~styles['parchment']['font'] = 'TOOLFONT'~
+		REPLACE_TEXTUALLY ~styles\['parchment'\]\['point'\] = 12~ ~styles['parchment']['point'] = 13~
+
+BEGIN @10003
+	REQUIRE_PREDICATE GAME_IS ~eet~ @90000
+	REQUIRE_COMPONENT ~LeUI-EET/LeUI-EET.tp2~ ~0~ @90001
+	REQUIRE_PREDICATE (MOD_IS_INSTALLED ~IWD_EET_integration.TP2~ ~100~) OR (MOD_IS_INSTALLED ~SETUP-IWD_EET_integration.TP2~ ~100~) @90002
+	INCLUDE ~LeUI-EET/lib/iwd_assets.tpa~
+	INCLUDE ~LeUI-EET/lib/iwd_ui_patch.tpa~
