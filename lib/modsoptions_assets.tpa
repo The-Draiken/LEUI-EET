@@ -1,0 +1,13 @@
+// Installs the 'Mods Options' screen background image (ported from
+// EEUITweaks by AncientCowboy) used by the in-game/main-menu OPTIONS_MODS
+// panel baked into copy/UI.menu. Uses the same PVRZ-reindexing helper
+// (CopyPVRZResource, from lib/CopyPVRZ.tph) already used for the main-menu
+// skin assets, so the copied PVRZ page never collides with another mod's.
+
+LAF CopyPVRZResource
+	STR_VAR
+		source_folder = ~LeUI-EET/modsoptions-copy~
+		resource_file = ~modoimg2.BAM~
+		pvrz_files = ~MOS5021.PVRZ~
+	RET
+END

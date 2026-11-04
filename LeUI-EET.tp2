@@ -1,6 +1,7 @@
 BACKUP ~LeUI-EET/backup~
 AUTHOR ~lefreut; EET campaign skin package assembled locally~
 VERSION ~0.1.5~
+
 ALWAYS
 	INCLUDE ~LeUI-EET/lib/CopyPVRZ.tph~
 END
@@ -8,22 +9,11 @@ END
 LANGUAGE
 	~English~ ~en_US~ ~LeUI-EET/lang/en_US/setup.tra~
 
-BEGIN @10000
+BEGIN @10005
 	REQUIRE_PREDICATE GAME_IS ~eet~ @90000
 	COPY ~LeUI-EET/copy~ ~override~
-		REPLACE_TEXTUALLY ~Infinity_DoFile("L_en_us")
-end
-
-
--- LeUI-EET campaign skin routing.~ ~Infinity_DoFile("L_en_us")
-end
-
--- 2.7 compat: t() was an engine built-in in SoD/2.6, replaced by getUiString() in 2.7
-if not t then
-	t = getUiString
-end
-
--- LeUI-EET campaign skin routing.~
+	INCLUDE ~LeUI-EET/lib/mainmenu_assets.tpa~
+	INCLUDE ~LeUI-EET/lib/modsoptions_assets.tpa~
 
 BEGIN @10001
 	REQUIRE_PREDICATE GAME_IS ~eet~ @90000
@@ -37,14 +27,12 @@ BEGIN @10002
 
 BEGIN @10003
 	REQUIRE_PREDICATE GAME_IS ~eet~ @90000
-	REQUIRE_COMPONENT ~LeUI-EET/LeUI-EET.tp2~ ~0~ @90001
 	REQUIRE_PREDICATE (MOD_IS_INSTALLED ~IWD_EET_integration.TP2~ ~100~) OR (MOD_IS_INSTALLED ~SETUP-IWD_EET_integration.TP2~ ~100~) @90002
 	INCLUDE ~LeUI-EET/lib/iwd_assets.tpa~
 	INCLUDE ~LeUI-EET/lib/iwd_ui_patch.tpa~
 
 BEGIN @10004
 	REQUIRE_PREDICATE GAME_IS ~eet~ @90000
-	REQUIRE_COMPONENT ~LeUI-EET/LeUI-EET.tp2~ ~0~ @90001
 	COPY_EXISTING ~UI.menu~ ~override~
 		REPLACE_TEXTUALLY ~return Infinity_FetchString(17247)
 end
@@ -73,20 +61,25 @@ chargen.pointBuyTotal = 4
 	--[[ POINT BUY SYSTEM BUTTON]]
 	button
 	{
-		area 228 480 210 46
+		area 42 611 340 28
 		bam lua "leuiCampaignRes('GUICHLNG')"
 		sequence 0
 		text "Point Buy"
 		text style "button"
+		on P
 		action "
-			while not (chargen.totalRoll == chargen.pointBuyTable[chargen.pointBuyIndex]) do
+			local pointBuyRerollGuard = 0
+			while not (chargen.totalRoll == chargen.pointBuyTable[chargen.pointBuyIndex]) and pointBuyRerollGuard < 500 do
 				createCharScreen:OnAbilityReRollButtonClick()
+				pointBuyRerollGuard = pointBuyRerollGuard + 1
 			end
 			local oldPoints = chargen.extraAbilityPoints + 1
 			for i = 1,6 do
-				while not (oldPoints == chargen.extraAbilityPoints) do
+				local pointBuyAdjustGuard = 0
+				while not (oldPoints == chargen.extraAbilityPoints) and pointBuyAdjustGuard < 500 do
 					oldPoints = chargen.extraAbilityPoints
 					createCharScreen:OnAbilityPlusMinusButtonClick(i,false)
+					pointBuyAdjustGuard = pointBuyAdjustGuard + 1
 				end
 			end
 			chargen.pointBuyIndex = chargen.pointBuyIndex + 1

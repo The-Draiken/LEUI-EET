@@ -6,6 +6,10 @@ else
 	Infinity_DoFile("L_en_us")
 end
 
+-- 2.7 compat: t() was an engine built-in in SoD/2.6, replaced by getUiString() in 2.7
+if not t then
+	t = getUiString
+end
 
 -- LeUI-EET campaign skin routing. SoD LEUI remains the installed fallback.
 leuiEetCampaignResourceMap = {
@@ -371,6 +375,9 @@ leuiEetCampaignResourceMap = {
 		['TVRNQUL3'] = 'L2000179',
 		['ULGOTHST'] = 'L2000180',
 	},
+	iwd1 = {
+		['START'] = 'L3000140',
+	},
 }
 
 leuiEetMenuElementNames = {
@@ -562,14 +569,69 @@ leuiEetMenuProps = {
 	},
 }
 
+local leuiEetCampaignSkinTable = {
+	[1] = 'bg1', -- BG1
+	[2] = 'sod', -- SoD
+	[3] = 'bg2', -- SoA
+	[4] = 'bg2', -- ToB
+	[5] = 'sod', -- BP1
+	[6] = 'sod', -- BP2
+	[7] = 'sod', -- TUT
+	[8] = 'sod', -- IWD1
+	[9] = 'sod', -- IWD2
+}
+
+-- The Skills & Proficiencies character-generation screen calls plusButtonClickable()
+-- and minusButtonClickable() as bare globals. Those are normally supplied by
+-- EEUITweaks' "Adul's Unhide Chargen Options" component (lib M_A0UCO.lua), via a
+-- text patch that only matches an older, unconditional "frame lua getPlusFrame(7)"
+-- layout. The current proficiency screen wraps that call in a reverse-button-position
+-- conditional, so that patch no longer matches and the functions can end up
+-- undefined, breaking every plus/minus click on that screen. Defining them here
+-- directly means the screen always has a working implementation regardless of
+-- whether that third-party patch succeeds. If profRowDict exists (EEUITweaks'
+-- own row-translation table, used by its optional proficiency reordering/hiding
+-- feature), it's honored the same way EEUITweaks' own version does; otherwise the
+-- row number is used as-is.
+if plusButtonClickable == nil then
+	function plusButtonClickable(row)
+		if profRowDict and profRowDict[row] and chargen.proficiency[profRowDict[row]] then
+			row = profRowDict[row]
+		elseif profRowDict then
+			return false
+		end
+		local entry = chargen.proficiency[row]
+		if entry == nil then
+			return false
+		end
+		local clickable = entry.value < entry.max
+		clickable = clickable and chargen.extraProficiencySlots > 0
+		return clickable
+	end
+end
+
+if minusButtonClickable == nil then
+	function minusButtonClickable(row)
+		if profRowDict and profRowDict[row] and chargen.proficiency[profRowDict[row]] then
+			row = profRowDict[row]
+		elseif profRowDict then
+			return false
+		end
+		local entry = chargen.proficiency[row]
+		if entry == nil then
+			return false
+		end
+		return entry.value > entry.min
+	end
+end
+
 function leuiEetCampaignSkin()
 	local campaign = Infinity_GetINIValue('Program Options','Active Campaign',1)
-	if campaign == 1 then
-		return 'bg1'
-	elseif campaign == 3 or campaign == 4 then
-		return 'bg2'
+	local skin = leuiEetCampaignSkinTable[campaign]
+	if skin == nil or skin == 'sod' then
+		return nil
 	end
-	return nil
+	return skin
 end
 
 function leuiEetMenuSkin()
@@ -5381,6 +5443,7 @@ menu
 			Infinity_PopMenu('LEFT_SIDEBAR')
 			Infinity_PushMenu('LEFT_SIDEBAR_HIDDEN')
 		end
+		rgCheat = 0
 	"
 	onClose
 	"
@@ -5438,6 +5501,18 @@ menu
 				e:GetActiveEngine():OnLeftPanelButtonClick(2)
 			end
 			e:GetActiveEngine():OnLeftPanelButtonClick(0)
+		"
+		actionAlt
+		"
+			if rgCheat == 0 then
+				Infinity_PushMenu('cheatConsole')
+				Infinity_PushMenu('cheatMenu')
+				rgCheat = 1
+			else
+				Infinity_PopMenu('cheatConsole')
+				Infinity_PopMenu('cheatMenu')
+				rgCheat = 0
+			end
 		"
 	}
 	button
@@ -8087,7 +8162,7 @@ menu
 	label
 	{
 		area 0 0 1024 768
-		mosaic START
+		mosaic lua "leuiCampaignRes('START')"
 	}
 	label
 	{
@@ -8106,6 +8181,7 @@ menu
 
 	button
 	{
+		enabled "leuiEetMenuSkinKey() == 'sod'"
 		bam STARTMBT
 		sequence 0
 		area 80 310 237 70
@@ -8119,6 +8195,7 @@ menu
 	}
 	button
 	{
+		enabled "leuiEetMenuSkinKey() == 'sod'"
 		bam STARTMBT
 		sequence 0
 		area 705 310 237 70
@@ -8131,12 +8208,13 @@ menu
 	}
 	button
 	{
+		enabled "leuiEetMenuSkinKey() == 'sod'"
 		bam STARTMBT
 		sequence 1
 		area 80 390 237 70
+		clickable lua "startEngine:HasGameToContinue()"
 		text style "button"
 		text "CONTINUE_BUTTON"
-		clickable lua "startEngine:HasGameToContinue()"
 		action
 		"
 			startEngine:OnContinueGame()
@@ -8144,6 +8222,7 @@ menu
 	}
 	button
 	{
+		enabled "leuiEetMenuSkinKey() == 'sod'"
 		bam STARTMBT
 		sequence 1
 		area 705 390 237 70
@@ -8156,6 +8235,7 @@ menu
 	}
 	button
 	{
+		enabled "leuiEetMenuSkinKey() == 'sod'"
 		bam STARTMBT
 		sequence 2
 		area 80 470 237 70
@@ -8171,10 +8251,10 @@ menu
 	}
 	button
 	{
-		enabled "eetState == 0"
-		area 705 470 237 70
+		enabled "leuiEetMenuSkinKey() == 'sod' and eetState == 0"
 		bam STARTMBT
 		sequence 2
+		area 705 470 237 70
 		text style "button"
 		text "BACK_BUTTON"
 		action
@@ -8186,10 +8266,325 @@ menu
 	}
 	button
 	{
-		enabled "eetState ~= 0"
-		area 705 470 237 70
+		enabled "leuiEetMenuSkinKey() == 'sod' and eetState ~= 0"
 		bam STARTMBT
 		sequence 2
+		area 705 470 237 70
+		text style "button"
+		text "SELECT_CAMPAIGN_TITLE"
+		action
+		"
+			Infinity_PushMenu('START_CAMPAIGN_SELECT')
+		"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'bg1'"
+		bam L1000143
+		sequence 0
+		area 113 296 262 74
+		pad 10 8 10 8
+		text style "button"
+		text "SINGLEPLAYER_BUTTON"
+		action
+		"
+			startEngine:SetEngineState(1)
+			Infinity_TransitionMenu('START_SP')
+		"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'bg1'"
+		bam L1000143
+		sequence 3
+		area 645 298 266 74
+		pad 10 8 10 8
+		text style "button"
+		text "MULTIPLAYER_BUTTON"
+		action
+		"
+			startEngine:OnMultiPlayerButtonClick()
+		"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'bg1'"
+		bam L1000143
+		sequence 1
+		area 112 375 236 84
+		pad 10 8 10 8
+		clickable lua "startEngine:HasGameToContinue()"
+		text style "button"
+		text "CONTINUE_BUTTON"
+		action
+		"
+			startEngine:OnContinueGame()
+		"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'bg1'"
+		bam L1000143
+		sequence 4
+		area 680 375 233 84
+		pad 10 8 10 8
+		text style "button"
+		text "QUIT_GAME_BUTTON"
+		action
+		"
+			startEngine:OnQuitButtonClick()
+		"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'bg1'"
+		bam L1000143
+		sequence 2
+		area 114 461 262 76
+		pad 10 8 10 8
+		text style "button"
+		text "OPTIONS_BUTTON"
+		action
+		"
+			Infinity_PushMenu('START_OPTIONS')
+			optionsScreen:SetEngineState(1)
+			startEngine:OnOptionsButtonClick()
+			lastStartMenu = 'START_MAIN'
+		"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'bg1' and eetState == 0"
+		bam L1000143
+		sequence 5
+		area 649 463 260 76
+		pad 10 8 10 8
+		text style "button"
+		text "BACK_BUTTON"
+		action
+		"
+			e:GetObjectGame():SetCampaign('')
+			startEngine:SetEngineState(3)
+			Infinity_PopMenu()
+		"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'bg1' and eetState ~= 0"
+		bam L1000143
+		sequence 5
+		area 649 463 260 76
+		pad 10 8 10 8
+		text style "button"
+		text "SELECT_CAMPAIGN_TITLE"
+		action
+		"
+			Infinity_PushMenu('START_CAMPAIGN_SELECT')
+		"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'bg2'"
+		bam L2000143
+		sequence 0
+		area 113 296 262 74
+		pad 10 8 10 8
+		text style "button"
+		text "SINGLEPLAYER_BUTTON"
+		action
+		"
+			startEngine:SetEngineState(1)
+			Infinity_TransitionMenu('START_SP')
+		"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'bg2'"
+		bam L2000143
+		sequence 3
+		area 645 298 266 74
+		pad 10 8 10 8
+		text style "button"
+		text "MULTIPLAYER_BUTTON"
+		action
+		"
+			startEngine:OnMultiPlayerButtonClick()
+		"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'bg2'"
+		bam L2000143
+		sequence 1
+		area 112 375 236 84
+		pad 10 8 10 8
+		clickable lua "startEngine:HasGameToContinue()"
+		text style "button"
+		text "CONTINUE_BUTTON"
+		action
+		"
+			startEngine:OnContinueGame()
+		"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'bg2'"
+		bam L2000143
+		sequence 4
+		area 680 375 233 84
+		pad 10 8 10 8
+		text style "button"
+		text "QUIT_GAME_BUTTON"
+		action
+		"
+			startEngine:OnQuitButtonClick()
+		"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'bg2'"
+		bam L2000143
+		sequence 2
+		area 114 461 262 76
+		pad 10 8 10 8
+		text style "button"
+		text "OPTIONS_BUTTON"
+		action
+		"
+			Infinity_PushMenu('START_OPTIONS')
+			optionsScreen:SetEngineState(1)
+			startEngine:OnOptionsButtonClick()
+			lastStartMenu = 'START_MAIN'
+		"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'bg2' and eetState == 0"
+		bam L2000143
+		sequence 5
+		area 649 463 260 76
+		pad 10 8 10 8
+		text style "button"
+		text "BACK_BUTTON"
+		action
+		"
+			e:GetObjectGame():SetCampaign('')
+			startEngine:SetEngineState(3)
+			Infinity_PopMenu()
+		"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'bg2' and eetState ~= 0"
+		bam L2000143
+		sequence 5
+		area 649 463 260 76
+		pad 10 8 10 8
+		text style "button"
+		text "SELECT_CAMPAIGN_TITLE"
+		action
+		"
+			Infinity_PushMenu('START_CAMPAIGN_SELECT')
+		"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'iwd1'"
+		bam L3000143
+		sequence 0
+		area 240 303 186 53
+		pad 10 8 10 8
+		text style "button"
+		text "SINGLEPLAYER_BUTTON"
+		action
+		"
+			startEngine:SetEngineState(1)
+			Infinity_TransitionMenu('START_SP')
+		"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'iwd1'"
+		bam L3000143
+		sequence 3
+		area 620 303 189 53
+		pad 10 8 10 8
+		text style "button"
+		text "MULTIPLAYER_BUTTON"
+		action
+		"
+			startEngine:OnMultiPlayerButtonClick()
+		"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'iwd1'"
+		bam L3000143
+		sequence 1
+		area 240 360 168 60
+		pad 10 8 10 8
+		clickable lua "startEngine:HasGameToContinue()"
+		text style "button"
+		text "CONTINUE_BUTTON"
+		action
+		"
+			startEngine:OnContinueGame()
+		"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'iwd1'"
+		bam L3000143
+		sequence 4
+		area 644 360 166 60
+		pad 10 8 10 8
+		text style "button"
+		text "QUIT_GAME_BUTTON"
+		action
+		"
+			startEngine:OnQuitButtonClick()
+		"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'iwd1'"
+		bam L3000143
+		sequence 2
+		area 240 420 186 54
+		pad 10 8 10 8
+		text style "button"
+		text "OPTIONS_BUTTON"
+		action
+		"
+			Infinity_PushMenu('START_OPTIONS')
+			optionsScreen:SetEngineState(1)
+			startEngine:OnOptionsButtonClick()
+			lastStartMenu = 'START_MAIN'
+		"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'iwd1' and eetState == 0"
+		bam L3000143
+		sequence 5
+		area 620 422 185 54
+		pad 10 8 10 8
+		text style "button"
+		text "BACK_BUTTON"
+		action
+		"
+			e:GetObjectGame():SetCampaign('')
+			startEngine:SetEngineState(3)
+			Infinity_PopMenu()
+		"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'iwd1' and eetState ~= 0"
+		bam L3000143
+		sequence 5
+		area 620 422 185 54
+		pad 10 8 10 8
 		text style "button"
 		text "SELECT_CAMPAIGN_TITLE"
 		action
@@ -8207,7 +8602,7 @@ menu
 	label
 	{
 		area 0 0 1024 768
-		mosaic START
+		mosaic lua "leuiCampaignRes('START')"
 	}
 
 	label
@@ -8227,6 +8622,7 @@ menu
 
 	button
 	{
+		enabled "leuiEetMenuSkinKey() == 'sod'"
 		bam STARTMBT
 		sequence 0
 		area 80 310 237 70
@@ -8240,6 +8636,7 @@ menu
 	}
 	button
 	{
+		enabled "leuiEetMenuSkinKey() == 'sod'"
 		bam STARTMBT
 		sequence 0
 		area 705 310 237 70
@@ -8253,6 +8650,7 @@ menu
 	}
 	button
 	{
+		enabled "leuiEetMenuSkinKey() == 'sod'"
 		bam STARTMBT
 		sequence 1
 		area 80 390 237 70
@@ -8266,8 +8664,8 @@ menu
 	}
 	button
 	{
+		enabled "leuiEetMenuSkinKey() == 'sod' and getTutorialEnabled()"
 		bam STARTMBT
-		enabled "getTutorialEnabled()"
 		sequence 1
 		area 705 390 237 70
 		text style "button"
@@ -8281,8 +8679,8 @@ menu
 	}
 	button
 	{
+		enabled "leuiEetMenuSkinKey() == 'sod' and getCampaignImportEnabled()"
 		bam STARTMBT
-		enabled "getCampaignImportEnabled()"
 		sequence 1
 		area 705 390 237 70
 		text style "button"
@@ -8295,6 +8693,7 @@ menu
 	}
 	button
 	{
+		enabled "leuiEetMenuSkinKey() == 'sod'"
 		bam STARTMBT
 		sequence 2
 		area 80 470 237 70
@@ -8310,9 +8709,334 @@ menu
 	}
 	button
 	{
-		area 705 470 237 70
+		enabled "leuiEetMenuSkinKey() == 'sod'"
 		bam STARTMBT
 		sequence 2
+		area 705 470 237 70
+		text style "button"
+		text "BACK_BUTTON"
+		action
+		"
+			startEngine:SetEngineState(0)
+			Infinity_TransitionMenu('START')
+		"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'bg1'"
+		bam L1000143
+		sequence 0
+		area 113 296 262 74
+		pad 10 8 10 8
+		text style "button"
+		text "NEW_GAME_BUTTON"
+		action
+		"
+			Infinity_PopMenu()
+			startEngine:OnNewGameButtonClick()
+		"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'bg1'"
+		bam L1000143
+		sequence 3
+		area 645 298 266 74
+		pad 10 8 10 8
+		text style "button"
+		text "LOAD_GAME_BUTTON"
+		action
+		"
+			Infinity_PopMenu()
+			startEngine:OnLoadGameButtonClick()
+		"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'bg1'"
+		bam L1000143
+		sequence 1
+		area 112 375 236 84
+		pad 10 8 10 8
+		text style "button"
+		text "PREGENERATE_BUTTON"
+		action
+		"
+			Infinity_PopMenu()
+			startEngine:OnPreGenerateButtonClick()
+		"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'bg1' and getTutorialEnabled()"
+		bam L1000143
+		sequence 4
+		area 680 375 233 84
+		pad 10 8 10 8
+		text style "button"
+		text "TUTORIAL_BUTTON"
+		action
+		"
+			Infinity_PopMenu()
+			startEngine:OnTutorialButtonClick()
+			lastStartMenu = 'START_SP'
+		"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'bg1' and getCampaignImportEnabled()"
+		bam L1000143
+		sequence 4
+		area 680 375 233 84
+		pad 10 8 10 8
+		text style "button"
+		text "IMPORT_GAME_BUTTON"
+		action
+		"
+			Infinity_PopMenu()
+			startEngine:OnImportCharacterButtonClick()
+		"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'bg1'"
+		bam L1000143
+		sequence 2
+		area 114 461 262 76
+		pad 10 8 10 8
+		text style "button"
+		text "OPTIONS_BUTTON"
+		action
+		"
+			Infinity_PushMenu('START_OPTIONS')
+			optionsScreen:SetEngineState(1)
+			startEngine:OnOptionsButtonClick()
+			lastStartMenu = 'START_SP'
+		"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'bg1'"
+		bam L1000143
+		sequence 5
+		area 649 463 260 76
+		pad 10 8 10 8
+		text style "button"
+		text "BACK_BUTTON"
+		action
+		"
+			startEngine:SetEngineState(0)
+			Infinity_TransitionMenu('START')
+		"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'bg2'"
+		bam L2000143
+		sequence 0
+		area 113 296 262 74
+		pad 10 8 10 8
+		text style "button"
+		text "NEW_GAME_BUTTON"
+		action
+		"
+			Infinity_PopMenu()
+			startEngine:OnNewGameButtonClick()
+		"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'bg2'"
+		bam L2000143
+		sequence 3
+		area 645 298 266 74
+		pad 10 8 10 8
+		text style "button"
+		text "LOAD_GAME_BUTTON"
+		action
+		"
+			Infinity_PopMenu()
+			startEngine:OnLoadGameButtonClick()
+		"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'bg2'"
+		bam L2000143
+		sequence 1
+		area 112 375 236 84
+		pad 10 8 10 8
+		text style "button"
+		text "PREGENERATE_BUTTON"
+		action
+		"
+			Infinity_PopMenu()
+			startEngine:OnPreGenerateButtonClick()
+		"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'bg2' and getTutorialEnabled()"
+		bam L2000143
+		sequence 4
+		area 680 375 233 84
+		pad 10 8 10 8
+		text style "button"
+		text "TUTORIAL_BUTTON"
+		action
+		"
+			Infinity_PopMenu()
+			startEngine:OnTutorialButtonClick()
+			lastStartMenu = 'START_SP'
+		"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'bg2' and getCampaignImportEnabled()"
+		bam L2000143
+		sequence 4
+		area 680 375 233 84
+		pad 10 8 10 8
+		text style "button"
+		text "IMPORT_GAME_BUTTON"
+		action
+		"
+			Infinity_PopMenu()
+			startEngine:OnImportCharacterButtonClick()
+		"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'bg2'"
+		bam L2000143
+		sequence 2
+		area 114 461 262 76
+		pad 10 8 10 8
+		text style "button"
+		text "OPTIONS_BUTTON"
+		action
+		"
+			Infinity_PushMenu('START_OPTIONS')
+			optionsScreen:SetEngineState(1)
+			startEngine:OnOptionsButtonClick()
+			lastStartMenu = 'START_SP'
+		"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'bg2'"
+		bam L2000143
+		sequence 5
+		area 649 463 260 76
+		pad 10 8 10 8
+		text style "button"
+		text "BACK_BUTTON"
+		action
+		"
+			startEngine:SetEngineState(0)
+			Infinity_TransitionMenu('START')
+		"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'iwd1'"
+		bam L3000143
+		sequence 0
+		area 240 303 186 53
+		pad 10 8 10 8
+		text style "button"
+		text "NEW_GAME_BUTTON"
+		action
+		"
+			Infinity_PopMenu()
+			startEngine:OnNewGameButtonClick()
+		"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'iwd1'"
+		bam L3000143
+		sequence 3
+		area 620 303 189 53
+		pad 10 8 10 8
+		text style "button"
+		text "LOAD_GAME_BUTTON"
+		action
+		"
+			Infinity_PopMenu()
+			startEngine:OnLoadGameButtonClick()
+		"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'iwd1'"
+		bam L3000143
+		sequence 1
+		area 240 360 168 60
+		pad 10 8 10 8
+		text style "button"
+		text "PREGENERATE_BUTTON"
+		action
+		"
+			Infinity_PopMenu()
+			startEngine:OnPreGenerateButtonClick()
+		"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'iwd1' and getTutorialEnabled()"
+		bam L3000143
+		sequence 4
+		area 644 360 166 60
+		pad 10 8 10 8
+		text style "button"
+		text "TUTORIAL_BUTTON"
+		action
+		"
+			Infinity_PopMenu()
+			startEngine:OnTutorialButtonClick()
+			lastStartMenu = 'START_SP'
+		"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'iwd1' and getCampaignImportEnabled()"
+		bam L3000143
+		sequence 4
+		area 644 360 166 60
+		pad 10 8 10 8
+		text style "button"
+		text "IMPORT_GAME_BUTTON"
+		action
+		"
+			Infinity_PopMenu()
+			startEngine:OnImportCharacterButtonClick()
+		"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'iwd1'"
+		bam L3000143
+		sequence 2
+		area 240 420 186 54
+		pad 10 8 10 8
+		text style "button"
+		text "OPTIONS_BUTTON"
+		action
+		"
+			Infinity_PushMenu('START_OPTIONS')
+			optionsScreen:SetEngineState(1)
+			startEngine:OnOptionsButtonClick()
+			lastStartMenu = 'START_SP'
+		"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'iwd1'"
+		bam L3000143
+		sequence 5
+		area 622 420 185 54
+		pad 10 8 10 8
 		text style "button"
 		text "BACK_BUTTON"
 		action
@@ -8349,6 +9073,49 @@ function mageBookAction()
 		return t(mageBookStrings[contingencyResRef].action)
 	end
 	return characters[id].name
+end
+
+function mageBookDescription()
+	if mageBookEnabled == true then
+		if bookMode == 0 then
+			if characters[id].mageSpells[currentSpellLevel][currentBookSpell] then
+				return Infinity_FetchString(characters[id].mageSpells[currentSpellLevel][currentBookSpell].description)
+			else
+				return t('SPELL_MEMORIZATION_HELP')
+			end
+		elseif bookMode == 1 then
+			if contingencyDescription == 0 and currentBookSpell ~= 0 then
+				return Infinity_FetchString(bookSpells[currentBookSpell].description)
+			else
+				lastCurrentBookSpell = 0
+				if contingencyDescription == 0 then
+					contingencyDescription = mageBookStrings[contingencyResRef].tip
+				end
+				return Infinity_FetchString(contingencyDescription)
+			end
+		end
+	end
+	return ""
+end
+
+function findMemorizedUncastable(resref)
+	local index = 1
+	local sparkle = -1
+	for index = 1, #(bottomSpells), 1 do
+		if bottomSpells[index].resref == resref then
+			if bottomSpells[index].castable == 0 then
+				sparkle = index
+				break
+			end
+		end
+	end
+	return sparkle
+end
+
+function unmemorizeMageSpell(slot)
+	showMageMemorizationFlash = false
+	mageScreen:UnmemorizeSpell( bottomSpells[slot].level, bottomSpells[slot].memorizedIndex )
+	Infinity_PlaySound('GAM_44')
 end
 
 function makeBlankTable(num)
@@ -8733,494 +9500,143 @@ menu
 		}
 		name "TEMPLATE_mageMemorizationSparkle"
 	}
-	text
-	{
-		area 158 180 256 22
-		text lua "Infinity_FetchString(11945)"
-		text style "normal_parchment"
-	}
+
 	list
 	{
 		column
 		{
-			width 25
+			width 15
 			label
 			{
-				enabled "bookSpells[4 * rowNumber - 3] ~= nil"
-				area 0 0 -1 -1
-				bam lua "bookSpells[4 * rowNumber - 3].icon"
-				align center center
+				area	0 0 -1 -1
+				bam	lua "bookSpells[rowNumber].icon"
+				align	center center
 			}
 		}
 		column
 		{
-			width 25
+			width 85
 			label
 			{
-				enabled "bookSpells[4 * rowNumber - 2] ~= nil"
-				area 0 0 -1 -1
-				bam lua "bookSpells[4 * rowNumber - 2].icon"
-				align center center
+				area		0 0 -1 -1
+				text lua "Infinity_FetchString( bookSpells[rowNumber].name)"
+				text style "normal_parchment"
+				text align left center
 			}
 		}
-		column
-		{
-			width 25
-			label
-			{
-				enabled "bookSpells[4 * rowNumber - 1] ~= nil"
-				area 0 0 -1 -1
-				bam lua "bookSpells[4 * rowNumber - 1].icon"
-				align center center
-			}
-		}
-		column
-		{
-			width 25
-			label
-			{
-				enabled "bookSpells[4 * rowNumber] ~= nil"
-				area 0 0 -1 -1
-				bam lua "bookSpells[4 * rowNumber].icon"
-				align center center
-			}
-		}
-		area 154 204 266 372
-		name "bookListMage"
-		scrollbar 'GUISBR'
-		rowheight 62
-		hidehighlight
-		table "makeTable(math.ceil(#bookSpells / 4))"
-		var currentBookSpell
-		sound ""
+
+		area 154 204 266 316
+
+		name 		"bookListMage"
+		rowheight	40
+		table		"bookSpells"
+		var		currentBookSpell
+		scrollbar	'GUISCRC'
+		sound		""
 		action
 		"
-			currentBookSpell = 4 * (currentBookSpell - 1) + cellNumber
-			if bookSpells[currentBookSpell] and #bottomSpells < #bottomSpellsPlaceHolder then
-				createMageMemorizationSparkle(62 * (cellNumber - 1), 0, 62, 62, 'bookListMage', -1)
-				Infinity_PlaySound('GAM_24')
-				showMageMemorizationFlash = true
-				mageScreen:MemorizeSpell(bookSpells[currentBookSpell].level, bookSpells[currentBookSpell].index)
+			contingencyDescription = 0
+			if cellNumber == 1 then
+				if bookMode == 0 then
+					if #bottomSpells < #bottomSpellsPlaceHolder then
+						createMageMemorizationSparkle(0, 0, 40, 40, 'bookListMage', -1)
+						Infinity_PlaySound('GAM_24')
+						showMageMemorizationFlash = true
+					end
+					mageScreen:MemorizeSpell( bookSpells[currentBookSpell].level, bookSpells[currentBookSpell].index )
+				elseif bookMode == 1 and #bottomSpells < #bottomSpellsPlaceHolder then
+					mageScreen:SequenceSpell( bookSpells[currentBookSpell].resref, bookSpells[currentBookSpell].masterResref )
+				end
+			end
+			if lastCurrentBookSpell == currentBookSpell and cellNumber == 2 then
+				currentBookSpell = 0
+				contingencyDescription = mageBookStrings[contingencyResRef].tip
+			else
+				lastCurrentBookSpell = currentBookSpell
 			end
 		"
 		actionAlt
 		"
-			local idx = 4 * (currentBookSpell - 1) + cellNumber
-			if bookSpells[idx] then
-				showSpellDetails(bookSpells[idx])
+			if cellNumber == 1 and bookMode == 0 and characters[id].hasSorcererBook == false then
+				popup2Button(63745, 'REMOVE_BUTTON', function() mageScreen:EraseKnownSpell(bookSpells[currentBookSpell].resref) end)
 			end
 		"
-		actionEnter	"currentBookSpell = mouseoverRow"
-		actionExit	"currentBookSpell = 0"
-	}
-	text
-	{
-		area 154 204 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bookSpells, 1)"
-	}
-	text
-	{
-		area 216 204 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bookSpells, 2)"
-	}
-	text
-	{
-		area 278 204 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bookSpells, 3)"
-	}
-	text
-	{
-		area 340 204 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bookSpells, 4)"
-	}
-	text
-	{
-		area 154 266 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bookSpells, 1)"
-	}
-	text
-	{
-		area 216 266 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bookSpells, 2)"
-	}
-	text
-	{
-		area 278 266 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bookSpells, 3)"
-	}
-	text
-	{
-		area 340 266 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bookSpells, 4)"
-	}
-	text
-	{
-		area 154 328 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bookSpells, 1)"
-	}
-	text
-	{
-		area 216 328 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bookSpells, 2)"
-	}
-	text
-	{
-		area 278 328 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bookSpells, 3)"
-	}
-	text
-	{
-		area 340 328 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bookSpells, 4)"
-	}
-	text
-	{
-		area 154 390 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bookSpells, 1)"
-	}
-	text
-	{
-		area 216 390 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bookSpells, 2)"
-	}
-	text
-	{
-		area 278 390 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bookSpells, 3)"
-	}
-	text
-	{
-		area 340 390 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bookSpells, 4)"
-	}
-	text
-	{
-		area 154 452 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bookSpells, 1)"
-	}
-	text
-	{
-		area 216 452 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bookSpells, 2)"
-	}
-	text
-	{
-		area 278 452 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bookSpells, 3)"
-	}
-	text
-	{
-		area 340 452 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bookSpells, 4)"
-	}
-	text
-	{
-		area 154 514 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bookSpells, 1)"
-	}
-	text
-	{
-		area 216 514 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bookSpells, 2)"
-	}
-	text
-	{
-		area 278 514 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bookSpells, 3)"
-	}
-	text
-	{
-		area 340 514 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bookSpells, 4)"
 	}
 
 	text
 	{
-		area 450 180 256 22
-		text lua "Infinity_FetchString(11944)"
-		text style "normal_parchment"
-		text align right top
+		name		"bookDescription"
+		area		450 204 266 316
+		text lua 	"mageBookDescription()"
+		text style	"normal_parchment"
+		scrollbar	'GUISCRC'
+	}
+
+	list
+	{
+		column
+		{
+			width 100
+			label
+			{
+				area	0 0 -1 -1
+				bam	lua "leuiCampaignRes('SPELFRMS')"
+				sequence 0
+				align	center center
+			}
+		}
+
+		area 154 528 562 40
+
+		enabled "#bottomSpellsPlaceHolder ~= 0"
+		rowwidth	40
+		table		"bottomSpellsPlaceHolder"
 	}
 	list
 	{
 		column
 		{
-			width 25
+			width 100
 			label
 			{
-				enabled "bottomSpellsPlaceHolder[4 * rowNumber - 3] ~= nil"
-				area 0 0 -1 -1
-				bam lua "leuiCampaignRes('SPELFRMS')"
-				align center center
-			}
-			label
-			{
-				enabled "bottomSpells[4 * rowNumber - 3] ~= nil"
-				area 0 0 -1 -1
-				bam lua "bottomSpells[4 * rowNumber - 3].icon"
-				opacity lua "getSpellOpacity(4 * rowNumber - 3)"
-				align center center
+				area	0 0 -1 -1
+				bam	lua "bottomSpells[rowNumber].icon"
+				align	center center
+				greyscale lua "bottomSpells[rowNumber].castable == 0"
 			}
 		}
-		column
-		{
-			width 25
-			label
-			{
-				enabled "bottomSpellsPlaceHolder[4 * rowNumber - 2] ~= nil"
-				area 0 0 -1 -1
-				bam lua "leuiCampaignRes('SPELFRMS')"
-				align center center
-			}
-			label
-			{
-				enabled "bottomSpells[4 * rowNumber - 2] ~= nil"
-				area 0 0 -1 -1
-				bam lua "bottomSpells[4 * rowNumber - 2].icon"
-				opacity lua "getSpellOpacity(4 * rowNumber - 2)"
-				align center center
-			}
-		}
-		column
-		{
-			width 25
-			label
-			{
-				enabled "bottomSpellsPlaceHolder[4 * rowNumber - 1] ~= nil"
-				area 0 0 -1 -1
-				bam lua "leuiCampaignRes('SPELFRMS')"
-				align center center
-			}
-			label
-			{
-				enabled "bottomSpells[4 * rowNumber - 1] ~= nil"
-				area 0 0 -1 -1
-				bam lua "bottomSpells[4 * rowNumber - 1].icon"
-				opacity lua "getSpellOpacity(4 * rowNumber - 1)"
-				align center center
-			}
-		}
-		column
-		{
-			width 25
-			label
-			{
-				enabled "bottomSpellsPlaceHolder[4 * rowNumber] ~= nil"
-				area 0 0 -1 -1
-				bam lua "leuiCampaignRes('SPELFRMS')"
-				align center center
-			}
-			label
-			{
-				enabled "bottomSpells[4 * rowNumber] ~= nil"
-				area 0 0 -1 -1
-				bam lua "bottomSpells[4 * rowNumber].icon"
-				opacity lua "getSpellOpacity(4 * rowNumber)"
-				align center center
-			}
-		}
-		area 450 204 266 372
-		name "memorizedListMage"
-		scrollbar 'GUISBR'
-		rowheight 62
-		hidehighlight
-		table "makeTable(math.ceil(#bottomSpellsPlaceHolder / 4))"
-		var currentBottomSpell
-		sound ""
+
+		area 154 528 562 40
+
+		name 		"memorizedListMage"
+		enabled 	"#bottomSpells ~= 0"
+		rowwidth	40
+		table		"bottomSpells"
+		sound		""
+		var		currentBottomSpell
 		action
 		"
-			local idx = 4 * (currentBottomSpell - 1) + cellNumber
-			if bottomSpells[idx] then
-				if bottomSpells[idx].memorizedCount > bottomSpells[idx].castableCount or Infinity_GetOption(41, 9) == 0 then
-					removeMageSpell(idx)
+			if bookMode == 0 then
+				if findMemorizedUncastable(bottomSpells[currentBottomSpell].resref) == -1 and Infinity_GetOption(41, 9) ~= 0 then
+					popup2Button(11824, 'REMOVE_BUTTON', function() unmemorizeMageSpell(currentBottomSpell) end, 'CANCEL_BUTTON')
 				else
-					popup2Button(11824, 'DELETE_BUTTON', function() removeMageSpell(idx) end)
+					unmemorizeMageSpell(currentBottomSpell)
 				end
+			elseif bookMode == 1 then
+				mageScreen:UnSequenceSpell( bottomSpells[currentBottomSpell].resref, bottomSpells[currentBottomSpell].masterResref )
+				table.remove(sequencerSpells, currentBottomSpell)
+				bottomSpells = sequencerSpells
+				currentBottomSpell = 0
 			end
 		"
-		actionAlt
-		"
-			local idx = 4 * (currentBottomSpell - 1) + cellNumber
-			if bottomSpells[idx] then
-				showSpellDetails(bottomSpells[idx])
-			end
-		"
-		actionEnter	"currentBookSpell = mouseoverRow"
-		actionExit	"currentBookSpell = 0"
 	}
+
 	label
 	{
-		area 294 608 276 50
+		area 294 588 276 42
 		text lua "magePageInfo()"
 		text style "label"
-	}
-	text
-	{
-		area 450 204 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bottomSpells, 1)"
-	}
-	text
-	{
-		area 512 204 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bottomSpells, 2)"
-	}
-	text
-	{
-		area 574 204 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bottomSpells, 3)"
-	}
-	text
-	{
-		area 636 204 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bottomSpells, 4)"
-	}
-	text
-	{
-		area 450 266 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bottomSpells, 1)"
-	}
-	text
-	{
-		area 512 266 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bottomSpells, 2)"
-	}
-	text
-	{
-		area 574 266 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bottomSpells, 3)"
-	}
-	text
-	{
-		area 636 266 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bottomSpells, 4)"
-	}
-	text
-	{
-		area 450 328 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bottomSpells, 1)"
-	}
-	text
-	{
-		area 512 328 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bottomSpells, 2)"
-	}
-	text
-	{
-		area 574 328 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bottomSpells, 3)"
-	}
-	text
-	{
-		area 636 328 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bottomSpells, 4)"
-	}
-	text
-	{
-		area 450 390 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bottomSpells, 1)"
-	}
-	text
-	{
-		area 512 390 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bottomSpells, 2)"
-	}
-	text
-	{
-		area 574 390 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bottomSpells, 3)"
-	}
-	text
-	{
-		area 636 390 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bottomSpells, 4)"
-	}
-	text
-	{
-		area 450 452 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bottomSpells, 1)"
-	}
-	text
-	{
-		area 512 452 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bottomSpells, 2)"
-	}
-	text
-	{
-		area 574 452 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bottomSpells, 3)"
-	}
-	text
-	{
-		area 636 452 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bottomSpells, 4)"
-	}
-	text
-	{
-		area 450 514 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bottomSpells, 1)"
-	}
-	text
-	{
-		area 512 514 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bottomSpells, 2)"
-	}
-	text
-	{
-		area 574 514 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bottomSpells, 3)"
-	}
-	text
-	{
-		area 636 514 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bottomSpells, 4)"
+		rectangle 0
 	}
 
 	button
@@ -10067,6 +10483,23 @@ function priestPageInfo()
 	end
 end
 
+function priestBookDescription()
+	if priestBookEnabled == true then
+		if characters[id].priestSpells[currentSpellLevel][currentBookSpell] then
+			return Infinity_FetchString(characters[id].priestSpells[currentSpellLevel][currentBookSpell].description)
+		else
+			return t('SPELL_MEMORIZATION_HELP')
+		end
+	end
+	return ""
+end
+
+function unmemorizePriestSpell(slot)
+	showPriestMemorizationFlash = false
+	priestScreen:UnmemorizeSpell( bottomSpells[slot].level, bottomSpells[slot].memorizedIndex )
+	Infinity_PlaySound('GAM_44')
+end
+
 function filterMemorizedPriestSpells()
 	local out = {}
 	currentSpellLevel = math.min(currentSpellLevel, 7)
@@ -10282,495 +10715,125 @@ menu
 		}
 		name "TEMPLATE_priestMemorizationSparkle"
 	}
-	text
-	{
-		area 138 178 256 22
-		text lua "Infinity_FetchString(11945)"
-		text style "normal_parchment"
-	}
+
 	list
 	{
 		column
 		{
-			width 25
+			width 15
 			label
 			{
-				enabled "characters[id].priestSpells[currentSpellLevel][4 * rowNumber - 3] ~= nil"
-				area 0 0 -1 -1
-				bam lua "characters[id].priestSpells[currentSpellLevel][4 * rowNumber - 3].icon"
-				align center center
+				area	0 0 -1 -1
+				bam	lua "bookSpells[rowNumber].icon"
+				align	center center
 			}
 		}
 		column
 		{
-			width 25
+			width 85
 			label
 			{
-				enabled "characters[id].priestSpells[currentSpellLevel][4 * rowNumber - 2] ~= nil"
-				area 0 0 -1 -1
-				bam lua "characters[id].priestSpells[currentSpellLevel][4 * rowNumber - 2].icon"
-				align center center
+				area		0 0 -1 -1
+				text lua "Infinity_FetchString( bookSpells[rowNumber].name)"
+				text style "normal_parchment"
+				text align left center
 			}
 		}
-		column
-		{
-			width 25
-			label
-			{
-				enabled "characters[id].priestSpells[currentSpellLevel][4 * rowNumber - 1] ~= nil"
-				area 0 0 -1 -1
-				bam lua "characters[id].priestSpells[currentSpellLevel][4 * rowNumber - 1].icon"
-				align center center
-			}
-		}
-		column
-		{
-			width 25
-			label
-			{
-				enabled "characters[id].priestSpells[currentSpellLevel][4 * rowNumber] ~= nil"
-				area 0 0 -1 -1
-				bam lua "characters[id].priestSpells[currentSpellLevel][4 * rowNumber].icon"
-				align center center
-			}
-		}
-		area 138 200 266 372
+
+		area 138 204 266 316
+
 		name "bookListPriest"
-		scrollbar 'GUISBR'
-		rowheight 62
-		hidehighlight
-		table "makeTable(math.ceil(#characters[id].priestSpells[currentSpellLevel] / 4))"
-		var currentBookSpell
-		sound ""
-		action
-		"
-			currentBookSpell = 4 * (currentBookSpell - 1) + cellNumber
-			if characters[id].priestSpells[currentSpellLevel][currentBookSpell] and #bottomSpells < #bottomSpellsPlaceHolder then
-				createPriestMemorizationSparkle(62 * (cellNumber - 1), 0, 62, 62, 'bookListPriest', -1)
-				Infinity_PlaySound('GAM_24')
-				showPriestMemorizationFlash = true
-				priestScreen:MemorizeSpell(characters[id].priestSpells[currentSpellLevel][currentBookSpell].level, characters[id].priestSpells[currentSpellLevel][currentBookSpell].index)
+		rowheight	40
+		table		"bookSpells"
+		var		currentBookSpell
+		scrollbar	'GUISCRC'
+		sound		""
+		action "
+			if cellNumber == 1 then
+				if #bottomSpells < #bottomSpellsPlaceHolder then
+					createPriestMemorizationSparkle(0, 0, 40, 40, 'bookListPriest', -1)
+					Infinity_PlaySound('GAM_24')
+					showPriestMemorizationFlash = true
+				end
+				priestScreen:MemorizeSpell( bookSpells[currentBookSpell].level, bookSpells[currentBookSpell].index )
+			end
+			if lastCurrentBookSpell == currentBookSpell and cellNumber == 2 then
+				currentBookSpell = 0
+			else
+				lastCurrentBookSpell = currentBookSpell
 			end
 		"
-		actionAlt
-		"
-			local idx = 4 * (currentBookSpell - 1) + cellNumber
-			if characters[id].priestSpells[currentSpellLevel][idx] then
-				showSpellDetails(characters[id].priestSpells[currentSpellLevel][idx])
-			end
-		"
-		actionEnter	"currentBookSpell = mouseoverRow"
-		actionExit	"currentBookSpell = 0"
-	}
-	text
-	{
-		area 138 200 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(characters[id].priestSpells[currentSpellLevel], 1)"
-	}
-	text
-	{
-		area 200 200 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(characters[id].priestSpells[currentSpellLevel], 2)"
-	}
-	text
-	{
-		area 262 200 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(characters[id].priestSpells[currentSpellLevel], 3)"
-	}
-	text
-	{
-		area 324 200 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(characters[id].priestSpells[currentSpellLevel], 4)"
-	}
-	text
-	{
-		area 138 262 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(characters[id].priestSpells[currentSpellLevel], 1)"
-	}
-	text
-	{
-		area 200 262 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(characters[id].priestSpells[currentSpellLevel], 2)"
-	}
-	text
-	{
-		area 262 262 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(characters[id].priestSpells[currentSpellLevel], 3)"
-	}
-	text
-	{
-		area 324 262 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(characters[id].priestSpells[currentSpellLevel], 4)"
-	}
-	text
-	{
-		area 138 324 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(characters[id].priestSpells[currentSpellLevel], 1)"
-	}
-	text
-	{
-		area 200 324 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(characters[id].priestSpells[currentSpellLevel], 2)"
-	}
-	text
-	{
-		area 262 324 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(characters[id].priestSpells[currentSpellLevel], 3)"
-	}
-	text
-	{
-		area 324 324 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(characters[id].priestSpells[currentSpellLevel], 4)"
-	}
-	text
-	{
-		area 138 386 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(characters[id].priestSpells[currentSpellLevel], 1)"
-	}
-	text
-	{
-		area 200 386 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(characters[id].priestSpells[currentSpellLevel], 2)"
-	}
-	text
-	{
-		area 262 386 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(characters[id].priestSpells[currentSpellLevel], 3)"
-	}
-	text
-	{
-		area 324 386 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(characters[id].priestSpells[currentSpellLevel], 4)"
-	}
-	text
-	{
-		area 138 448 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(characters[id].priestSpells[currentSpellLevel], 1)"
-	}
-	text
-	{
-		area 200 448 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(characters[id].priestSpells[currentSpellLevel], 2)"
-	}
-	text
-	{
-		area 262 448 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(characters[id].priestSpells[currentSpellLevel], 3)"
-	}
-	text
-	{
-		area 324 448 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(characters[id].priestSpells[currentSpellLevel], 4)"
-	}
-	text
-	{
-		area 138 510 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(characters[id].priestSpells[currentSpellLevel], 1)"
-	}
-	text
-	{
-		area 200 510 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(characters[id].priestSpells[currentSpellLevel], 2)"
-	}
-	text
-	{
-		area 262 510 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(characters[id].priestSpells[currentSpellLevel], 3)"
-	}
-	text
-	{
-		area 324 510 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(characters[id].priestSpells[currentSpellLevel], 4)"
 	}
 
 	text
 	{
-		area 460 178 256 22
-		text lua "Infinity_FetchString(11944)"
-		text style "normal_parchment"
-		text align right top
+		area		450 204 266 316
+		text lua 	"priestBookDescription()"
+		text style	"normal_parchment"
+		scrollbar	'GUISCRC'
+	}
+
+	list
+	{
+		column
+		{
+			width 100
+			label
+			{
+				area	0 0 -1 -1
+				bam	lua "leuiCampaignRes('SPELFRMS')"
+				sequence 0
+				align	center center
+			}
+		}
+
+		area 138 528 578 40
+
+		rowwidth	40
+		table		"bottomSpellsPlaceHolder"
 	}
 	list
 	{
 		column
 		{
-			width 25
+			width 100
 			label
 			{
-				enabled "bottomSpellsPlaceHolder[4 * rowNumber - 3] ~= nil"
-				area 0 0 -1 -1
-				bam lua "leuiCampaignRes('SPELFRMS')"
-				align center center
-			}
-			label
-			{
-				enabled "bottomSpells[4 * rowNumber - 3] ~= nil"
-				area 0 0 -1 -1
-				bam lua "bottomSpells[4 * rowNumber - 3].icon"
-				opacity lua "getSpellOpacity(4 * rowNumber - 3)"
-				align center center
+				area	0 0 -1 -1
+				bam	lua "bottomSpells[rowNumber].icon"
+				align	center center
+				greyscale lua "bottomSpells[rowNumber].castable == 0"
 			}
 		}
-		column
-		{
-			width 25
-			label
-			{
-				enabled "bottomSpellsPlaceHolder[4 * rowNumber - 2] ~= nil"
-				area 0 0 -1 -1
-				bam lua "leuiCampaignRes('SPELFRMS')"
-				align center center
-			}
-			label
-			{
-				enabled "bottomSpells[4 * rowNumber - 2] ~= nil"
-				area 0 0 -1 -1
-				bam lua "bottomSpells[4 * rowNumber - 2].icon"
-				opacity lua "getSpellOpacity(4 * rowNumber - 2)"
-				align center center
-			}
-		}
-		column
-		{
-			width 25
-			label
-			{
-				enabled "bottomSpellsPlaceHolder[4 * rowNumber - 1] ~= nil"
-				area 0 0 -1 -1
-				bam lua "leuiCampaignRes('SPELFRMS')"
-				align center center
-			}
-			label
-			{
-				enabled "bottomSpells[4 * rowNumber - 1] ~= nil"
-				area 0 0 -1 -1
-				bam lua "bottomSpells[4 * rowNumber - 1].icon"
-				opacity lua "getSpellOpacity(4 * rowNumber - 1)"
-				align center center
-			}
-		}
-		column
-		{
-			width 25
-			label
-			{
-				enabled "bottomSpellsPlaceHolder[4 * rowNumber] ~= nil"
-				area 0 0 -1 -1
-				bam lua "leuiCampaignRes('SPELFRMS')"
-				align center center
-			}
-			label
-			{
-				enabled "bottomSpells[4 * rowNumber] ~= nil"
-				area 0 0 -1 -1
-				bam lua "bottomSpells[4 * rowNumber].icon"
-				opacity lua "getSpellOpacity(4 * rowNumber)"
-				align center center
-			}
-		}
-		area 460 200 266 372
+
+		area 138 528 578 40
+
 		name "memorizedListPriest"
-		scrollbar 'GUISBR'
-		rowheight 62
-		hidehighlight
-		table "makeTable(math.ceil(#bottomSpellsPlaceHolder / 4))"
-		var currentBottomSpell
-		sound ""
-		action
+		enabled 	"#bottomSpells ~= 0"
+		rowwidth	40
+		table		"bottomSpells"
+		sound		""
+		var		currentBottomSpell
+		action		
 		"
-			local idx = 4 * (currentBottomSpell - 1) + cellNumber
-			if bottomSpells[idx] then
-				if bottomSpells[idx].memorizedCount > bottomSpells[idx].castableCount or Infinity_GetOption(41, 9) == 0 then
-					removePriestSpell(idx)
+			if bottomSpells[currentBottomSpell] then
+				if findMemorizedUncastable(bottomSpells[currentBottomSpell].resref) == -1 and Infinity_GetOption(41, 9) ~= 0 then
+					popup2Button(11824, 'REMOVE_BUTTON', function() unmemorizePriestSpell(currentBottomSpell) end, 'CANCEL_BUTTON')
 				else
-					popup2Button(11824, 'DELETE_BUTTON', function() removePriestSpell(idx) end)
+					unmemorizePriestSpell(currentBottomSpell)
 				end
 			end
 		"
-		actionAlt
-		"
-			local idx = 4 * (currentBottomSpell - 1) + cellNumber
-			if bottomSpells[idx] then
-				showSpellDetails(bottomSpells[idx])
-			end
-		"
-		actionEnter	"currentBookSpell = mouseoverRow"
-		actionExit	"currentBookSpell = 0"
 	}
+
 	label
 	{
-		area 294 608 276 50
+		area 272 588 276 40
 		text lua "priestPageInfo()"
 		text style "label"
+		rectangle 0
 	}
-	text
-	{
-		area 460 200 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bottomSpells, 1)"
-	}
-	text
-	{
-		area 522 200 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bottomSpells, 2)"
-	}
-	text
-	{
-		area 584 200 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bottomSpells, 3)"
-	}
-	text
-	{
-		area 646 200 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bottomSpells, 4)"
-	}
-	text
-	{
-		area 460 262 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bottomSpells, 1)"
-	}
-	text
-	{
-		area 522 262 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bottomSpells, 2)"
-	}
-	text
-	{
-		area 584 262 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bottomSpells, 3)"
-	}
-	text
-	{
-		area 646 262 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bottomSpells, 4)"
-	}
-	text
-	{
-		area 460 324 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bottomSpells, 1)"
-	}
-	text
-	{
-		area 522 324 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bottomSpells, 2)"
-	}
-	text
-	{
-		area 584 324 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bottomSpells, 3)"
-	}
-	text
-	{
-		area 646 324 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bottomSpells, 4)"
-	}
-	text
-	{
-		area 460 386 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bottomSpells, 1)"
-	}
-	text
-	{
-		area 522 386 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bottomSpells, 2)"
-	}
-	text
-	{
-		area 584 386 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bottomSpells, 3)"
-	}
-	text
-	{
-		area 646 386 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bottomSpells, 4)"
-	}
-	text
-	{
-		area 460 448 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bottomSpells, 1)"
-	}
-	text
-	{
-		area 522 448 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bottomSpells, 2)"
-	}
-	text
-	{
-		area 584 448 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bottomSpells, 3)"
-	}
-	text
-	{
-		area 646 448 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bottomSpells, 4)"
-	}
-	text
-	{
-		area 460 510 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bottomSpells, 1)"
-	}
-	text
-	{
-		area 522 510 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bottomSpells, 2)"
-	}
-	text
-	{
-		area 584 510 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bottomSpells, 3)"
-	}
-	text
-	{
-		area 646 510 62 62
-		ignoreEvents
-		tooltip lua "spellTooltip(bottomSpells, 4)"
-	}
+
 }
 `
 function canClickSaveLoad()
@@ -10802,6 +10865,7 @@ menu
 	{
 		area 258 114 350 44
 		text "OPTIONS_TITLE"
+		enabled "(not(modOptionsIngameDisabled) and 1) or modOptionsIngameDisabled()"
 		text style "title"
 	}
 	label
@@ -10810,6 +10874,18 @@ menu
 		bam BIGLOGO
 		align center center
 		frame lua 'getBigLogo()'
+	}
+	button
+	{
+		area 284 118 300 45
+		bam GUIOSTCL
+		text "MODOPT_BUTTON"
+		text style "button"
+		enabled "modOptionsIngameEnabled and modOptionsIngameEnabled()"
+		action
+		"
+			Infinity_PushMenu('OPTIONS_MODS')
+		"
 	}
 	button
 	{
@@ -10918,8 +10994,9 @@ menu
 	label
 	{
 		area 0 0 1024 768
-		mosaic START
+		mosaic lua "leuiCampaignRes('START')"
 	}
+
 	label
 	{
 		area 112 26 786 202
@@ -10937,6 +11014,7 @@ menu
 
 	button
 	{
+		enabled "leuiEetMenuSkinKey() == 'sod'"
 		bam STARTMBT
 		sequence 0
 		area 80 310 237 70
@@ -10946,6 +11024,7 @@ menu
 	}
 	button
 	{
+		enabled "leuiEetMenuSkinKey() == 'sod'"
 		bam STARTMBT
 		sequence 0
 		area 705 310 237 70
@@ -10955,6 +11034,7 @@ menu
 	}
 	button
 	{
+		enabled "leuiEetMenuSkinKey() == 'sod'"
 		bam STARTMBT
 		sequence 1
 		area 80 390 237 70
@@ -10964,6 +11044,7 @@ menu
 	}
 	button
 	{
+		enabled "leuiEetMenuSkinKey() == 'sod'"
 		bam STARTMBT
 		sequence 1
 		area 705 390 237 70
@@ -10973,6 +11054,7 @@ menu
 	}
 	button
 	{
+		enabled "leuiEetMenuSkinKey() == 'sod'"
 		bam STARTMBT
 		sequence 2
 		area 80 470 237 70
@@ -10983,15 +11065,242 @@ menu
 	button
 	{
 		on escape
-		area 705 470 237 70
+		enabled "leuiEetMenuSkinKey() == 'sod'"
 		bam STARTMBT
 		sequence 2
+		area 705 470 237 70
 		text style "button"
 		text "BACK_BUTTON"
 		action
 		"
 			Infinity_PopMenu()
 			e:SelectEngine(startEngine)
+		"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'bg1'"
+		bam L1000143
+		sequence 0
+		area 113 296 262 74
+		pad 10 8 10 8
+		text style "button"
+		text "SOUND_BUTTON"
+		action "Infinity_PushMenu( 'OPTIONS_SOUND' )"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'bg1'"
+		bam L1000143
+		sequence 3
+		area 645 298 266 74
+		pad 10 8 10 8
+		text style "button"
+		text "GRAPHICS_BUTTON"
+		action "Infinity_PushMenu( 'OPTIONS_GRAPHICS' )"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'bg1'"
+		bam L1000143
+		sequence 1
+		area 112 375 236 84
+		pad 10 8 10 8
+		text style "button"
+		text "LANGUAGE_BUTTON"
+		action "Infinity_PushMenu( 'OPTIONS_LANGUAGE' )"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'bg1'"
+		bam L1000143
+		sequence 4
+		area 680 375 233 84
+		pad 10 8 10 8
+		text style "button"
+		text "MOVIES_BUTTON"
+		action "e:SelectEngine(moviesScreen)"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'bg1'"
+		bam L1000143
+		sequence 2
+		area 114 461 262 76
+		pad 10 8 10 8
+		text style "button"
+		text "GAMEPLAY_BUTTON"
+		action "Infinity_PushMenu( 'OPTIONS_GAMEPLAY' )"
+	}
+	button
+	{
+		on escape
+		enabled "leuiEetMenuSkinKey() == 'bg1'"
+		bam L1000143
+		sequence 5
+		area 649 463 260 76
+		pad 10 8 10 8
+		text style "button"
+		text "BACK_BUTTON"
+		action
+		"
+			Infinity_PopMenu()
+			e:SelectEngine(startEngine)
+		"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'bg2'"
+		bam L2000143
+		sequence 0
+		area 113 296 262 74
+		pad 10 8 10 8
+		text style "button"
+		text "SOUND_BUTTON"
+		action "Infinity_PushMenu( 'OPTIONS_SOUND' )"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'bg2'"
+		bam L2000143
+		sequence 3
+		area 645 298 266 74
+		pad 10 8 10 8
+		text style "button"
+		text "GRAPHICS_BUTTON"
+		action "Infinity_PushMenu( 'OPTIONS_GRAPHICS' )"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'bg2'"
+		bam L2000143
+		sequence 1
+		area 112 375 236 84
+		pad 10 8 10 8
+		text style "button"
+		text "LANGUAGE_BUTTON"
+		action "Infinity_PushMenu( 'OPTIONS_LANGUAGE' )"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'bg2'"
+		bam L2000143
+		sequence 4
+		area 680 375 233 84
+		pad 10 8 10 8
+		text style "button"
+		text "MOVIES_BUTTON"
+		action "e:SelectEngine(moviesScreen)"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'bg2'"
+		bam L2000143
+		sequence 2
+		area 114 461 262 76
+		pad 10 8 10 8
+		text style "button"
+		text "GAMEPLAY_BUTTON"
+		action "Infinity_PushMenu( 'OPTIONS_GAMEPLAY' )"
+	}
+	button
+	{
+		on escape
+		enabled "leuiEetMenuSkinKey() == 'bg2'"
+		bam L2000143
+		sequence 5
+		area 649 463 260 76
+		pad 10 8 10 8
+		text style "button"
+		text "BACK_BUTTON"
+		action
+		"
+			Infinity_PopMenu()
+			e:SelectEngine(startEngine)
+		"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'iwd1'"
+		bam L3000143
+		sequence 0
+		area 240 304 186 53
+		pad 10 8 10 8
+		text style "button"
+		text "SOUND_BUTTON"
+		action "Infinity_PushMenu( 'OPTIONS_SOUND' )"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'iwd1'"
+		bam L3000143
+		sequence 3
+		area 617 304 189 53
+		pad 10 8 10 8
+		text style "button"
+		text "GRAPHICS_BUTTON"
+		action "Infinity_PushMenu( 'OPTIONS_GRAPHICS' )"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'iwd1'"
+		bam L3000143
+		sequence 1
+		area 240 357 168 60
+		pad 10 8 10 8
+		text style "button"
+		text "LANGUAGE_BUTTON"
+		action "Infinity_PushMenu( 'OPTIONS_LANGUAGE' )"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'iwd1'"
+		bam L3000143
+		sequence 4
+		area 644 361 166 60
+		pad 10 8 10 8
+		text style "button"
+		text "MOVIES_BUTTON"
+		action "e:SelectEngine(moviesScreen)"
+	}
+	button
+	{
+		enabled "leuiEetMenuSkinKey() == 'iwd1'"
+		bam L3000143
+		sequence 2
+		area 240 421 186 54
+		pad 10 8 10 8
+		text style "button"
+		text "GAMEPLAY_BUTTON"
+		action "Infinity_PushMenu( 'OPTIONS_GAMEPLAY' )"
+	}
+	button
+	{
+		on escape
+		enabled "leuiEetMenuSkinKey() == 'iwd1'"
+		bam L3000143
+		sequence 5
+		area 622 421 185 54
+		pad 10 8 10 8
+		text style "button"
+		text "BACK_BUTTON"
+		action
+		"
+			Infinity_PopMenu()
+			e:SelectEngine(startEngine)
+		"
+	}
+	button
+	{
+		bam 'GUIOSTCL'
+		area 364 662 302 44
+		pad 10 8 10 8
+		text style "button"
+		text "MODOPT_BUTTON"
+		enabled "modOptionsStartupEnabled and modOptionsStartupEnabled()"
+		action
+		"
+			Infinity_PushMenu('OPTIONS_MODS')
 		"
 	}
 }
@@ -15075,8 +15384,7 @@ end
 menu
 {
 	name 'WORLD_DIALOG'
-	offset 0 -54
-	align center bottom
+	align center center
 	ignoreEsc
 	onOpen
 	"
@@ -15233,9 +15541,9 @@ end
 menu
 {
 	name 'WORLD_DIALOG_CONFIRM'
-	align center bottom
+	offset 0 164
+	align center center
 	ignoreEsc
-	offset 0 -10
 	button
 	{
 		area 0 0 300 44
@@ -16911,7 +17219,8 @@ menu
 				area 0 16 16 22
 				frame 4
 				align center center
-				enabled "chargen.proficiency[rowNumber].value > 4"
+				opacity lua "(chargen.proficiency[rowNumber].value > 4) and 255 or 100"
+				enabled "chargen.proficiency[rowNumber].max > 4"
 			}
 		}
 		column
@@ -16923,7 +17232,8 @@ menu
 				area 0 16 16 22
 				frame 4
 				align center center
-				enabled "chargen.proficiency[rowNumber].value > 3"
+				opacity lua "(chargen.proficiency[rowNumber].value > 3) and 255 or 100"
+				enabled "chargen.proficiency[rowNumber].max > 3"
 			}
 		}
 		column
@@ -16935,7 +17245,8 @@ menu
 				area 0 16 16 22
 				frame 4
 				align center center
-				enabled "chargen.proficiency[rowNumber].value > 2"
+				opacity lua "(chargen.proficiency[rowNumber].value > 2) and 255 or 100"
+				enabled "chargen.proficiency[rowNumber].max > 2"
 			}
 		}
 		column
@@ -16947,7 +17258,8 @@ menu
 				area 0 16 16 22
 				frame 4
 				align center center
-				enabled "chargen.proficiency[rowNumber].value > 1"
+				opacity lua "(chargen.proficiency[rowNumber].value > 1) and 255 or 100"
+				enabled "chargen.proficiency[rowNumber].max > 1"
 			}
 		}
 		column
@@ -16959,7 +17271,8 @@ menu
 				area 0 16 16 22
 				frame 4
 				align center center
-				enabled "chargen.proficiency[rowNumber].value > 0"
+				opacity lua "(chargen.proficiency[rowNumber].value > 0) and 255 or 100"
+				enabled "chargen.proficiency[rowNumber].max > 0"
 			}
 		}
 		column
@@ -24132,6 +24445,376 @@ menu
 		action
 		"
 			worldScreen:OnDialogReplyClick(dialogResponses[20].marker)
+		"
+	}
+}
+
+`
+local modOptionsUiStrings
+modOptionsUiStrings = {
+	MODOPT_EMPTY = "",
+	MODOPT_TITLE = "Mods Options",
+	MODOPT_BRIEF = "Mods",
+	MODOPT_BUTTON = "MODS OPTIONS",
+	MODOPT_INFO = "Change settings affecting the behavior and/or appearance of the selected mod",
+	MODOPT_CHANGE_BUTTON = "CHANGE",
+	MODOPT_CHANGE_MIX = "Change",
+	MODOPT_MODOPT_TITLE = "Mods Options Settings",
+	MODOPT_MODOPT_INFO = "Allows enabling/disabling this feature for the in-game and/or game start environments",
+	MODOPT_INGAME_LABEL = "Disable In-game Mods Options",
+	MODOPT_INGAME_INFO = "When selected, disables the in-game Mods Options",
+	MODOPT_STARTUP_LABEL = "Disable Game Start Mods Options",
+	MODOPT_STARTUP_INFO = "When selected, disables the game start Mods Options",
+}
+for modOptStrN, modOptStrV in pairs(modOptionsUiStrings) do
+	uiStrings[modOptStrN] = modOptStrV
+end
+
+--[[ MODS OPTIONS SYSTEM (ported from EEUITweaks by AncientCowboy) ]]
+local modOptionsLocalRegistrations = {}
+modOptionsRegistrations = {}
+modOptionsIdx = 0
+modOptionsInfo = ""
+
+function modOptionsRegisterMenu(modname, menuname, description, menuflag)
+	assert(type(modname) == 'string', "modname argument to modOptionsRegisterMenu not a string")
+	if not(uiStrings[modname]) then uiStrings[modname] = modname end
+
+	assert(type(menuname) == 'string', "menuname argument to modOptionsRegisterMenu not a string")
+
+	if((description == nil) or (description == "")) then
+		description = "MODOPT_EMPTY"
+	else
+		assert(type(description) == 'string', "description argument to modOptionsRegisterMenu not a string")
+		if not(uiStrings[description]) then uiStrings[description] = description end
+	end
+
+	-- 0 => both, 1 => start only, 2 => in-game only. Any other (or none, or invalid) => 0
+	menuflag = menuflag or 0
+	menuflag = not(tonumber(menuflag)) and 0 or ((tonumber(menuflag) < 0 or tonumber(menuflag) > 2) and 0 or tonumber(menuflag))
+
+	local targetidx = #modOptionsLocalRegistrations+1
+	for i, v in ipairs(modOptionsLocalRegistrations) do
+		if(v.name == modname) then
+			targetidx = i
+		end
+	end
+	modOptionsLocalRegistrations[targetidx] = {name = modname, description = description, menuid = menuname, menuflag = menuflag}
+	table.sort(modOptionsLocalRegistrations, function(a,b) return uiStrings[a.name] < uiStrings[b.name] end)
+end
+
+function modOptionsValidSelection()
+	return ((modOptionsRegistrations[modOptionsIdx] ~= nil) and
+	        (modOptionsRegistrations[modOptionsIdx].menuid ~= nil))
+end
+
+function modOptionsFilterRegistrations()
+	modOptionsRegistrations = {}
+	local ingame = Infinity_IsMenuOnStack('ESC_MENU')
+
+	for idx, v in ipairs(modOptionsLocalRegistrations) do
+		if (ingame and (v.menuflag % 2) == 0) or (not(ingame) and (v.menuflag < 2)) then
+			table.insert(modOptionsRegistrations, v)
+		end
+	end
+end
+
+-- Mods Options Options support
+-- Label Key, Description Key, toggle frame, toggle value, INI section name, INI option key
+modOptionsToggles = {
+	{"MODOPT_INGAME_LABEL",	"MODOPT_INGAME_INFO",	0,	0,	"Mod Options",	"Disable Ingame Menu"},
+	{"MODOPT_STARTUP_LABEL",	"MODOPT_STARTUP_INFO",	0,	0,	"Mod Options",	"Disable Start Menu"},
+}
+
+function modOptionsIngameEnabled()
+	local rval = Infinity_GetINIValue(modOptionsToggles[1][5], modOptionsToggles[1][6])
+	return (rval and rval == 1) and 0 or 1
+end
+
+function modOptionsIngameDisabled()
+	local rval = Infinity_GetINIValue(modOptionsToggles[1][5], modOptionsToggles[1][6])
+	return (rval and rval == 1) and 1 or 0
+end
+
+function modOptionsStartupEnabled()
+	local rval = Infinity_GetINIValue(modOptionsToggles[2][5], modOptionsToggles[2][6])
+	return (rval and rval == 1) and 0 or 1
+end
+
+function modOptionsStartupDisabled()
+	local rval = Infinity_GetINIValue(modOptionsToggles[2][5], modOptionsToggles[2][6])
+	return (rval and rval == 1) and 1 or 0
+end
+
+local modOptionsBigLogoFrame = 0
+function modOptionsRememberLogo(framenumber)
+	modOptionsBigLogoFrame = framenumber
+end
+
+function modOptionsRecallLogo()
+	return modOptionsBigLogoFrame
+end
+
+modOptionsOpIdx = 0
+modOptionsOpInfo = ""
+
+function modOptionGetToggleOption(idx)
+	return Infinity_GetINIValue(modOptionsToggles[idx][5], modOptionsToggles[idx][6])
+end
+
+function modOptionSetToggleOption(idx)
+	Infinity_SetINIValue(modOptionsToggles[idx][5], modOptionsToggles[idx][6], modOptionsToggles[idx][4])
+end
+`
+menu
+{
+	name	'OPTIONS_MODS'
+	modal
+	align center center
+	onOpen
+	"
+		modOptionsIdx = 0
+		modOptionsInfo = 'MODOPT_INFO'
+		modOptionsFilterRegistrations()
+		modOptionsRememberLogo(startCampaignData[currentCampaign].bigLogo)
+	"
+
+	button
+	{
+		area 0 0 864 710
+		mosaic	GUIDCX
+		action
+		"
+			modOptionsIdx = 0
+			modOptionsInfo = 'MODOPT_INFO'
+		"
+	}
+
+	label
+	{
+		area		207 15 481 44
+		text 		'MODOPT_TITLE'
+		text style	title
+	}
+	list
+	{
+		column
+		{
+			width 100
+			label
+			{
+				area 0 0 -1 -1
+				text lua "t(modOptionsRegistrations[rowNumber].name)"
+				text style "normal"
+				pad 8 0 0 0
+				text align left center
+				text highlight lua "modOptionsIdx == rowNumber"
+			}
+		}
+		area 		472 188 353 423
+		rowheight 	46
+		table		"modOptionsRegistrations"
+		var			modOptionsIdx
+		scrollbar	'GUISCRC'
+		hidehighlight
+		actionUpdate
+		"
+			if(modOptionsIdx == 0) then
+				modOptionsInfo = 'MODOPT_INFO'
+			else
+				modOptionsInfo = modOptionsRegistrations[modOptionsIdx].description
+			end
+		"
+	}
+
+	text
+	{
+		area		63 492 348 100
+		pad			4 4 4 4
+		fill		0 0 0 128
+		text		lua "t(modOptionsInfo)"
+		text style	normal
+		scrollbar	'GUISCRC'
+	}
+	label
+	{
+		area		120 182 207 230
+		bam			MODOIMG2
+		sequence lua 'modOptionsRecallLogo()'
+		frame		0
+		align		top center
+	}
+	label
+	{
+		area 120 412 207 30
+		text lua "CBaldurChitin:GetVersionString()"
+		text style "normal"
+		text align center center
+	}
+	button
+	{
+		area		463 652 233 51
+		bam			GUIOSTUR
+		sequence	2
+		text		"DONE_BUTTON"
+		text style	"button"
+		action
+		"
+			Infinity_PopMenu()
+		"
+	}
+	button
+	{
+		area		211 652 233 51
+		bam			GUIOSTUL
+		sequence	2
+		text 		"MODOPT_CHANGE_BUTTON"
+		text style	"button"
+		clickable lua "modOptionsValidSelection()"
+		action
+		"
+			Infinity_PushMenu(modOptionsRegistrations[modOptionsIdx].menuid)
+		"
+	}
+}
+
+`
+if(modOptionsRegisterMenu) then
+	modOptionsRegisterMenu('MODOPT_TITLE', 'OPTIONS_MODOPS', 'MODOPT_MODOPT_INFO', 0)
+end
+`
+menu
+{
+	name	'OPTIONS_MODOPS'
+	modal
+	align center center
+	onOpen
+	"
+		modOptionsOpIdx = 0
+		modOptionsOpInfo = 'MODOPT_MODOPT_INFO'
+		for index, var in ipairs(modOptionsToggles) do
+			var[4] = modOptionGetToggleOption(index)
+			if var[4] == 0 then
+				var[3] = 0
+			else
+				var[3] = 2
+			end
+		end
+	"
+
+	button
+	{
+		area 	40 0 512 734
+		mosaic	GUIERR8
+		action
+		"
+			modOptionsOpIdx = 0
+			modOptionsOpInfo = 'MODOPT_MODOPT_INFO'
+		"
+	}
+
+	label
+	{
+		area		106 115 382 44
+		text 		'MODOPT_MODOPT_TITLE'
+		text style	title
+	}
+
+	list
+	{
+		column
+		{
+			width 90
+			label
+			{
+				area 10 0 -1 -1
+				text lua "t(modOptionsToggles[rowNumber][1])"
+				text style "normal"
+				text align left center
+			}
+		}
+		column
+		{
+			width 10
+			label
+			{
+				area		10 8 -1 -1
+				bam			ROUNDBUT
+				align 		center center
+				frame		lua "modOptionsToggles[rowNumber][3]"
+			}
+		}
+
+		area 106 162 382 92
+		rowheight	46
+		table		"modOptionsToggles"
+		var			modOptionsOpIdx
+		scrollbar	'GUISCRC'
+		action
+		"
+			modOptionsOpInfo = modOptionsToggles[modOptionsOpIdx][2]
+
+			if(cellNumber == 2) then
+				Infinity_PlaySound('GAM_09')
+
+				modOptionsToggles[modOptionsOpIdx][3] = toggleFrame(modOptionsToggles[modOptionsOpIdx][3])
+
+				if modOptionsToggles[modOptionsOpIdx][3] == 0 then
+					modOptionsToggles[modOptionsOpIdx][4] = 0
+				else
+					modOptionsToggles[modOptionsOpIdx][4] = 1
+				end
+			end
+		"
+		actionUpdate
+		"
+			if(modOptionsOpIdx == 0) then
+				modOptionsOpInfo = 'MODOPT_MODOPT_INFO'
+			end
+		"
+	}
+
+	text
+	{
+		area		106 288 382 148
+		rectangle	0
+		rectangle opacity 50
+		pad			8 8 8 8
+		text		lua "t(modOptionsOpInfo)"
+		text style	normal
+		scrollbar	'GUISCRC'
+		action
+		"
+			modOptionsOpIdx = 0
+			modOptionsOpInfo = 'MODOPT_INFO'
+		"
+	}
+
+	button
+	{
+		area		151 556 300 44
+		bam			GUIOSTCL
+		sequence	2
+		text 		"CANCEL_BUTTON"
+		text style	"button"
+		action
+		"
+			Infinity_PopMenu()
+		"
+	}
+	button
+	{
+		area		151 500 300 44
+		bam			GUIOSTCL
+		sequence	2
+		text 		"DONE_BUTTON"
+		text style	"button"
+		action
+		"
+			for index, var in ipairs(modOptionsToggles) do
+				modOptionSetToggleOption(index)
+			end
+			Infinity_PopMenu()
 		"
 	}
 }

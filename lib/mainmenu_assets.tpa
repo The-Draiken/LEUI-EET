@@ -1,0 +1,30 @@
+// Installs renamed LeUI-BGEE / LeUI(BG2) STARTMBT button-bar resources for the
+// per-campaign main menu skin. The SoD-style STARTMBT (the live default resource)
+// is left untouched; these two variants are copied in under the resrefs already
+// reserved for them in leuiEetCampaignResourceMap (bg1/bg2 -> ['STARTMBT']).
+
+LAF CopyPVRZResource
+	STR_VAR
+		source_folder = ~LeUI-EET/mainmenu-copy/bg1~
+		resource_file = ~STARTMBT.BAM~
+		resource_rename = ~L1000143.BAM~
+		pvrz_files = ~MOS4012.PVRZ~
+	RET
+END
+
+LAF CopyPVRZResource
+	STR_VAR
+		source_folder = ~LeUI-EET/mainmenu-copy/bg2~
+		resource_file = ~STARTMBT.BAM~
+		resource_rename = ~L2000143.BAM~
+		pvrz_files = ~MOS4012.PVRZ~
+	RET
+END
+
+// IWD1-style ("lefreut's Enhanced UI IWD GUI for BG2:EE and BG:EE") STARTMBT
+// button-bar and START background. STARTMBT.BAM here is a self-contained V1
+// BAM (no PVRZ page dependency), and START.PNG is a raw PNG loaded directly
+// by the engine as a 'mosaic' resource -- both are plain COPY/renames, no
+// PVRZ page-index remapping needed.
+COPY ~LeUI-EET/mainmenu-copy/iwd1/STARTMBT.BAM~ ~override/L3000143.BAM~
+COPY ~LeUI-EET/mainmenu-copy/iwd1/START.PNG~ ~override/L3000140.PNG~
